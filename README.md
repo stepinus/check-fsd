@@ -1,4 +1,4 @@
-# check-folders
+# check-fsd
 
 CLI tool для проверки структуры экспортов в TypeScript проектах.
 
@@ -13,8 +13,8 @@ CLI tool для проверки структуры экспортов в TypeSc
 ## Установка локально (для системы)
 
 ```bash
-# Клонировать или скопировать папку check-folders
-cd /path/to/check-folders
+# Клонировать или скопировать папку check-fsd
+cd /path/to/check-fsd
 
 # Установить зависимости
 npm install
@@ -26,20 +26,20 @@ npm run build
 npm link
 ```
 
-После этого команда `check-folders` будет доступна из любой директории.
+После этого команда `check-fsd` будет доступна из любой директории.
 
 ## Использование
 
 Базовая проверка в текущей директории:
 
 ```bash
-check-folders
+check-fsd
 ```
 
 Проверка конкретной директории:
 
 ```bash
-check-folders --dir ./src
+check-fsd --dir ./src
 ```
 
 ## Опции
@@ -50,6 +50,9 @@ check-folders --dir ./src
 | `-v, --verbose` | Подробный вывод | `false` |
 | `--json` | Вывод в JSON формате | `false` |
 | `--no-color` | Отключить цвета | `false` |
+| `--linkable` | Кликабельные ссылки в терминале | `false` |
+| `--git-only` | Проверять только изменённые файлы в git | `false` |
+| `--git-staged` | Проверять только staged файлы в git | `false` |
 | `--barrel-folders <folders>` | Список barrel папок через запятую | `components,hooks,utils,types,api,constants,store` |
 | `--max-depth <number>` | Макс. глубина пути импорта | `4` |
 | `--allow-parent-imports` | Разрешить parent imports (`../`) | `false` |
@@ -59,19 +62,31 @@ check-folders --dir ./src
 
 ```bash
 # Подробный вывод
-check-folders --verbose
+check-fsd --verbose
 
 # JSON для CI/CD
-check-folders --json
+check-fsd --json
 
 # Свой список barrel папок
-check-folders --barrel-folders "components,hooks,services"
+check-fsd --barrel-folders "components,hooks,services"
 
 # Разрешить parent imports
-check-folders --allow-parent-imports
+check-fsd --allow-parent-imports
 
 # Игнорировать тестовые файлы
-check-folders --ignore "node_modules,dist,**/*.test.ts"
+check-fsd --ignore "node_modules,dist,**/*.test.ts"
+
+# Кликабельные ссылки в терминале VSCode
+check-fsd --linkable
+
+# Проверять только изменённые файлы в git
+check-fsd --git-only
+
+# Проверять только staged файлы (перед коммитом)
+check-fsd --git-staged
+
+# Комбинация: git-only + кликабельные ссылки
+check-fsd --git-only --linkable
 ```
 
 ## Коды ошибок

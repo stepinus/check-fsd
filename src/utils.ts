@@ -89,56 +89,151 @@ export function fileExists(filePath: string): boolean {
 }
 
 /**
- * Парсить export из TypeScript кода (упрощённый парсер)
+ * Парсить export из TypeScript кода с помощью TS AST
  */
-export function parseExports(content: string): Array<{
-  type: 'export' | 're-export';
-  names: string[] | '*';
-  from: string;
-  line: number;
-}> {
-  const exports: Array<{
-    type: 'export' | 're-export';
-    names: string[] | '*';
-    from: string;
-    line: number;
-  }> = [];
+export function parseExports(content: string, filePath: string): ExportInfo[] {
+  const sourceFile = ts.createSourceFile(
+    filePath,
+    content,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS
+  );
 
-  const lines = content.split('\n');
-  const exportPatterns = [
-    // export { x } from './path'
-    /export\s*\{([^}]+)\}\s*from\s+['"]([^'"]+)['"]/,
-    // export * from './path'
-    /export\s+\*\s*from\s+['"]([^'"]+)['"]/,
-    // export const x = ...
-    /export\s+(?:const|let|var|function|class|type|interface|enum)\s+(\w+)/,
-    // export default x
-    /export\s+default\s+(\w+)/,
-  ];
+  const exports: ExportInfo[] = [];
 
-  lines.forEach((line, index) => {
-    const trimmed = line.trim();
+  ts.forEachChild(sourceFile, (node) => {
+    const { line } = getLineAndColumn(sourceFile, node);
 
-    // export { ... } from '...'
-    const match = trimmed.match(exportPatterns[0]);
-    if (match) {
-      const names = match[1]
-        .split(',')
-        .map((s) => s.trim().replace(/^as\s+\w+\s+/, '').replace(/\s+as\s+\w+$/, ''))
-        .filter(Boolean);
-      exports.push({ type: 're-export', names, from: match[2], line: index + 1 });
-      return;
+    // export { x } from '...' или export * from '...'
+    if (ts.isExportDeclaration(node)) {
+      const moduleSpecifier = node.moduleSpecifier;
+      const from = moduleSpecifier && ts.isStringLiteral(moduleSpecifier) ? moduleSpecifier.text : undefined;
+
+      const names: ExportName[] = [];
+
+      // export * from '...'
+      if (node.exportClause && ts.isNamespaceExport(node.exportClause)) {
+        names.push({
+          name: '*',
+          isDefault: false,
+          isTypeOnly: node.isTypeOnly ?? false,
+        });
+      }
+      // export { x, y } from '...'
+      else if (node.exportClause && ts.isNamedExports(node.exportClause)) {
+        for (const element of node.exportClause.elements) {
+          names.push({
+            name: element.propertyName?.text || element.name.text,
+            alias: element.propertyName ? element.name.text : undefined,
+            isDefault: false,
+            isTypeOnly: node.isTypeOnly ?? false,
+          });
+        }
+      }
+      // export {} from '...' (пустой список)
+      else if (!node.exportClause) {
+        // Пустой экспорт - обычно для побочных эффектов
+        names.push({
+          name: '*',
+          isDefault: false,
+          isTypeOnly: node.isTypeOnly ?? false,
+        });
+      }
+
+      exports.push({
+        type: 're-export',
+        names,
+        from,
+        line,
+      });
     }
 
-    // export * from '...'
-    const starMatch = trimmed.match(exportPatterns[1]);
-    if (starMatch) {
-      exports.push({ type: 're-export', names: '*', from: starMatch[1], line: index + 1 });
-      return;
+    // export default X
+    else if (ts.isExportAssignment(node)) {
+      // Пытаемся извлечь имя из выражения для лучшей диагностики
+      let name = 'default';
+
+      if (ts.isClassDeclaration(node.expression) || ts.isFunctionDeclaration(node.expression)) {
+        if (node.expression.name) {
+          name = node.expression.name.text;
+        }
+      } else if (ts.isIdentifier(node.expression)) {
+        name = node.expression.text;
+      }
+
+      exports.push({
+        type: 'export',
+        names: [
+          {
+            name,
+            isDefault: true,
+            isTypeOnly: false,
+          },
+        ],
+        line,
+      });
+    }
+
+    // export const/function/class/type/interface X
+    else if (hasExportModifier(node)) {
+      const names: ExportName[] = [];
+
+      if (ts.isVariableStatement(node)) {
+        // export const x = ..., export const { a, b } = ...
+        for (const declaration of node.declarationList.declarations) {
+          names.push({
+            name: declaration.name.getText(sourceFile),
+            isDefault: false,
+            isTypeOnly: false,
+          });
+        }
+      } else if (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) {
+        // export function X() {}, export class X {}
+        // export default class X {}, export default function X() {}
+        if (node.name) {
+          const isDefault =
+            ts.canHaveModifiers(node) &&
+            (ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword) ?? false);
+
+          names.push({
+            name: node.name.text,
+            isDefault,
+            isTypeOnly: false,
+          });
+        }
+      } else if (ts.isTypeAliasDeclaration(node) || ts.isInterfaceDeclaration(node) || ts.isEnumDeclaration(node)) {
+        // export type X = ..., export interface X {}, export enum X {}
+        if (node.name) {
+          names.push({
+            name: node.name.text,
+            isDefault: false,
+            isTypeOnly: true,
+          });
+        }
+      }
+
+      if (names.length > 0) {
+        exports.push({
+          type: 'export',
+          names,
+          line,
+        });
+      }
     }
   });
 
   return exports;
+}
+
+/**
+ * Проверить имеет ли узел модификатор export
+ */
+function hasExportModifier(node: ts.Node): boolean {
+  return (
+    ts.canHaveModifiers(node) &&
+    (ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ?? false)
+  );
 }
 
 /**

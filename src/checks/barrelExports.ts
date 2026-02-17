@@ -22,7 +22,7 @@ export function checkBarrelExports(
 
     if (!content) continue;
 
-    const exports = parseExports(content);
+    const exports = parseExports(content, indexPath);
 
     for (const exp of exports) {
       // Для barrel index.ts проверяем:
@@ -89,7 +89,7 @@ export function checkExportConsistency(
     return results;
   }
 
-  const moduleExports = parseExports(moduleContent);
+  const moduleExports = parseExports(moduleContent, moduleIndexPath);
 
   // Собираем все re-export пути из корневого index.ts
   const reExportPaths = new Set<string>();
@@ -141,7 +141,7 @@ export function checkBarrelOnlyReexports(
 
     if (!content) continue;
 
-    const exports = parseExports(content);
+    const exports = parseExports(content, indexPath);
 
     // Проверяем есть ли прямые экспорты (не re-export)
     const directExports = exports.filter((e) => e.type === 'export');

@@ -58,6 +58,7 @@ export interface CheckConfig {
   maxDepth: number;
   ignorePatterns: string[];
   allowParentImports: boolean;
+  changedFiles?: string[];  // Список файлов для проверки (git-only)
 }
 
 export const DEFAULT_CONFIG: CheckConfig = {

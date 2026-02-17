@@ -16,7 +16,7 @@ export function checkFileImports(
 
   if (!content) return results;
 
-  const imports = parseImports(content);
+  const imports = parseImports(content, filePath);
   const relativeToModule = path.relative(modulePath, filePath).split(path.sep)[0] !== '..';
 
   // Проверяем только файлы внутри модуля

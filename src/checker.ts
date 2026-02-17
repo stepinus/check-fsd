@@ -1,7 +1,8 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { findModules, getRelativePath } from './utils.js';
 import { checkBarrelIndexFiles, checkModuleIndexFile } from './checks/indexFiles.js';
-import { checkModuleImports } from './checks/imports.js';
+import { checkFileImports, checkModuleImports } from './checks/imports.js';
 import {
   checkBarrelExports,
   checkExportConsistency,
@@ -22,6 +23,7 @@ export class ModuleStructureChecker {
       maxDepth: config.maxDepth ?? 4,
       ignorePatterns: config.ignorePatterns || ['node_modules', 'dist', 'build', '.git', 'coverage'],
       allowParentImports: config.allowParentImports ?? false,
+      changedFiles: config.changedFiles,
     };
   }
 
@@ -30,6 +32,11 @@ export class ModuleStructureChecker {
    */
   async check(): Promise<CheckResult[]> {
     const allResults: CheckResult[] = [];
+
+    // Если включён git-only, проверяем только указанные файлы
+    if (this.config.changedFiles && this.config.changedFiles.length > 0) {
+      return await this.checkSpecificFiles(this.config.changedFiles);
+    }
 
     // Найти все модули
     const modules = await findModules(this.config.targetDir, this.config.barrelFolders);
@@ -52,6 +59,49 @@ export class ModuleStructureChecker {
     }
 
     return allResults;
+  }
+
+  /**
+   * Проверить только указанные файлы (для git-only)
+   */
+  private async checkSpecificFiles(files: string[]): Promise<CheckResult[]> {
+    const results: CheckResult[] = [];
+
+    for (const file of files) {
+      // Определяем путь к модулю для файла
+      // Ищем родительскую директорию с barrel folders
+      const modulePath = this.findModuleForFile(file, this.config.barrelFolders);
+
+      if (modulePath) {
+        // Проверяем импорты в файле
+        const importResults = checkFileImports(file, modulePath, this.config);
+        results.push(...importResults);
+      }
+    }
+
+    return results;
+  }
+
+  /**
+   * Найти модуль для файла
+   */
+  private findModuleForFile(filePath: string, barrelFolders: string[]): string | null {
+    let current = path.dirname(filePath);
+
+    while (current !== path.parse(current).root && current.startsWith(this.config.targetDir)) {
+      const entries = fs.readdirSync(current, { withFileTypes: true });
+      const hasBarrelFolder = entries.some(
+        (e: fs.Dirent) => e.isDirectory() && barrelFolders.includes(e.name)
+      );
+
+      if (hasBarrelFolder) {
+        return current;
+      }
+
+      current = path.dirname(current);
+    }
+
+    return null;
   }
 
   /**

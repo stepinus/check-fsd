@@ -1,10 +1,10 @@
 {
-  "name": "check-folders",
+  "name": "check-fsd",
   "version": "1.0.0",
   "description": "CLI tool to validate TypeScript module export structure",
   "main": "dist/index.js",
   "bin": {
-    "check-folders": "./dist/cli.js"
+    "check-fsd": "./dist/cli.js"
   },
   "type": "module",
   "scripts": {

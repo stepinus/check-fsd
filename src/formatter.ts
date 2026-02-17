@@ -5,6 +5,7 @@ import type { CheckResult } from './types.js';
 export interface FormatterOptions {
   verbose?: boolean;
   color?: boolean;
+  linkable?: boolean;  // Кликабельные ссылки в терминале (VSCode)
 }
 
 type ChalkType = typeof chalk;
@@ -16,7 +17,7 @@ export function formatResults(
   results: CheckResult[],
   options: FormatterOptions = {}
 ): string {
-  const { verbose = false, color = true } = options;
+  const { verbose = false, color = true, linkable = false } = options;
 
   // Применить или отключить цвета
   const c: ChalkType = color ? chalk : (chalk as unknown) as ChalkType;
@@ -45,7 +46,7 @@ export function formatResults(
     lines.push('');
 
     for (const result of byType.error) {
-      lines.push(formatResult(result, c, verbose));
+      lines.push(formatResult(result, c, verbose, linkable));
       lines.push('');
     }
   }
@@ -56,7 +57,7 @@ export function formatResults(
     lines.push('');
 
     for (const result of byType.warning) {
-      lines.push(formatResult(result, c, verbose));
+      lines.push(formatResult(result, c, verbose, linkable));
       lines.push('');
     }
   }
@@ -75,7 +76,7 @@ export function formatResults(
   return lines.join('\n');
 }
 
-function formatResult(result: CheckResult, c: ChalkType, verbose: boolean): string {
+function formatResult(result: CheckResult, c: ChalkType, verbose: boolean, linkable: boolean = false): string {
   const lines: string[] = [];
 
   const icon = result.type === 'error' ? c.red('✖') : c.yellow('⚠');
@@ -84,7 +85,14 @@ function formatResult(result: CheckResult, c: ChalkType, verbose: boolean): stri
   const location = path.basename(result.file);
   const lineInfo = result.line ? `:${result.line}` : '';
 
-  lines.push(`${icon} ${c.bold(location)}${lineInfo}`);
+  if (linkable && !process.env.CI) {
+    // Кликабельная ссылка в формате VSCode: file:///путь:строка:столбец
+    const lineNumber = result.line || 1;
+    const clickablePath = `\x1b]8;;file://${result.file}:${lineNumber}:1\x07${c.bold(location)}${lineInfo}\x1b]8;;\x07`;
+    lines.push(`${icon} ${clickablePath}`);
+  } else {
+    lines.push(`${icon} ${c.bold(location)}${lineInfo}`);
+  }
 
   // Полный путь при verbose
   if (verbose) {
